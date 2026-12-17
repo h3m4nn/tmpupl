@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, interactive-widget=resizes-content">
+<title>Immo-Rechner</title>
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><path d='M4 15 16 5l12 10v12H4z' fill='%231f6f5c'/><path d='M13 27v-7h6v7' fill='%23fff'/></svg>">
+<link rel="stylesheet" href="app.css?v=__V__">
+</head>
+<body>
+<header class="kopf">
+  <div class="marke">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><path d="M4 15 16 5l12 10v12H4z"/><path d="M13 27v-7h6v7" class="tuer"/></svg>
+    <div><b>Immo-Rechner</b><span>Rechtsstand 2026 · rechnet ehrlich, nach Steuern</span></div>
+  </div>
+  <div class="objektwahl">
+    <select id="objektliste" aria-label="Gespeichertes Objekt" data-nicht-geteilt></select>
+    <select id="szenarioWahl" class="szenario-wahl" aria-label="Szenario für die Hauptrechnung" title="Szenario: womit Urteil, Kacheln und Stresstest rechnen" hidden></select>
+    <span id="speicherstatus" class="speicherstatus" data-nicht-geteilt></span>
+  </div>
+  <!-- Bis 640 px bleiben nur Marke, Objektwahl und ⋯ sichtbar (.nur-gross), der Rest steht dann im ⋯-Menü (.nur-klein, data-klick) -->
+  <nav class="aktionen">
+    <button id="btnNeu" data-nicht-geteilt class="primaer nur-gross" title="Neues Objekt: mit Claude einlesen, von Hand, Beispiel oder Kopie">+ Neu</button>
+    <button id="btnEinlesen" data-nicht-geteilt class="nur-gross" title="Exposé oder Datenraum einlesen lassen">Einlesen</button>
+    <details class="mehr nur-gross">
+      <summary title="Auswertung, Finanzierungsexposé, Datei zum Weitergeben, Notiz, Tabelle">Download</summary>
+      <div class="menue">
+        <button id="btnPdf">Auswertung als PDF<span>alle Kennwerte, Jahre, Stresstest</span></button>
+        <button id="btnExpose" data-profi data-nicht-geteilt>Finanzierungsexposé …<span>zeigt vorher, was fehlt · quer oder hochkant</span></button>
+        <button id="btnDatei">Datei zum Weitergeben (.immokalk)<span>ohne Steuerdaten, Käufer, Notizen und Prüfliste</span></button>
+        <hr>
+        <button id="btnObsidian" data-nicht-geteilt>Als Obsidian-Notiz (.md)</button>
+        <button id="btnCsv">Jahrestabelle als CSV</button>
+      </div>
+    </details>
+    <select id="ansichtWahl" data-nicht-geteilt class="ansicht nur-gross" aria-label="Wessen Objekte" title="Admin: Objekte anderer Nutzer ansehen und bearbeiten" hidden></select>
+    <button id="btnProfil" data-nicht-geteilt class="nur-gross" title="Steuer, Käufer, eigener Claude">Profil</button>
+    <button id="btnTheme" class="icon nur-gross" title="Hell/Dunkel" aria-label="Hell/Dunkel umschalten"><i class="ico ico-thema" aria-hidden="true"></i></button>
+    <details class="mehr" id="mehrMenue">
+      <summary aria-label="Weitere Aktionen" title="Weitere Aktionen"><i class="ico ico-mehr" aria-hidden="true"></i></summary>
+      <div class="menue">
+        <div class="nur-klein menue-gruppe">
+          <button data-klick="#btnNeu" data-nicht-geteilt>+ Neues Objekt</button>
+          <button data-klick="#btnEinlesen" data-nicht-geteilt>Unterlagen einlesen</button>
+          <button data-klick="#btnProfil" id="kleinProfil" data-nicht-geteilt>Profil</button>
+          <span class="menue-titel">Download</span>
+          <button data-klick="#btnPdf">Auswertung als PDF</button>
+          <button data-klick="#btnExpose" data-profi data-nicht-geteilt>Finanzierungsexposé …</button>
+          <button data-klick="#btnDatei">Datei zum Weitergeben (.immokalk)</button>
+          <button data-klick="#btnObsidian" data-nicht-geteilt>Als Obsidian-Notiz (.md)</button>
+          <button data-klick="#btnCsv">Jahrestabelle als CSV</button>
+          <hr>
+        </div>
+        <div id="ansichtMenue" class="nur-klein menue-gruppe" hidden></div>
+        <button id="btnTeilen" data-nicht-geteilt>Teilen-Link (nur lesen) …<span>für Coinvestoren, ohne Anmeldung</span></button>
+        <button id="btnOeffnen" data-nicht-geteilt>Immokalk-Datei öffnen …</button>
+        <button id="btnTour">Führung durch die Schritte</button>
+        <button id="btnWerkzeuge"></button>
+        <button data-klick="#btnTheme" class="nur-klein">Hell/Dunkel umschalten</button>
+        <hr data-nicht-geteilt>
+        <button id="btnLoeschen" class="gefahr" data-nicht-geteilt>Objekt in den Papierkorb</button>
+      </div>
+    </details>
+  </nav>
+</header>
+<!-- Klebt unter dem Kopf (bis 980 px oben am Rand): Fremdansicht, am Handy auch die Ergebnis-Kurzleiste aus Paket 2 -->
+<div id="oben" class="oben">
+  <div id="teilenBalken" class="fremd-balken teilen-balken" hidden>
+    <span>Geteilt von <b id="teilenVon"></b> · nur lesen<span class="nur-gross-text">. Ausprobieren geht, gespeichert wird nichts. Steuer mit Standardwerten</span></span>
+    <button id="teilenZurueck" class="klein" type="button" hidden>Zurücksetzen</button>
+  </div>
+  <div id="fremdBalken" class="fremd-balken" hidden>
+    <span><span class="nur-gross-text">Du siehst die Objekte von </span><span class="nur-klein-text">Bei </span><b id="fremdName"></b><span class="nur-gross-text">. Änderungen werden direkt dort gespeichert.</span><span class="nur-klein-text"> · du änderst direkt dort</span></span>
+    <button id="fremdZurueck" class="klein">Zurück<span class="nur-gross-text"> zu meinen Objekten</span></button>
+  </div>
+  <div id="kurzleiste" class="kurzleiste" role="region" aria-label="Ergebnis in Kürze">
+    <button id="kurzSprung" class="kurz-sprung" type="button" aria-label="Zum Ergebnis springen">
+      <i id="kurzAmpel" class="ampel" aria-hidden="true"></i><b id="kurzIrr" class="kurz-irr">–</b><span id="kurzDelta" class="kurz-delta" title="Änderung in Prozentpunkten, seit du das Feld angefasst hast" hidden></span>
+      <span id="kurzText" class="kurz-text"></span><span id="kurzZurueck" class="kurz-zurueck"></span><span id="kurzZiel" class="kurz-ziel" aria-hidden="true">↓</span>
+    </button>
+    <button id="kurzChat" class="kurz-chat" type="button" hidden title="Chat mit Claude" aria-label="Chat mit Claude">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9.5h8M8 12.5h5" class="strich"/></svg>
+    </button>
+  </div>
+</div>
+
+<main class="layout">
+  <aside class="eingaben" id="eingaben" aria-label="Eingaben"></aside>
+
+  <section class="ergebnis">
+    <div id="urteil" class="urteil"></div>
+    <div id="kacheln" class="kennzahlen"></div>
+
+    <div class="tabs" role="tablist">
+      <button role="tab" data-tab="ueberblick" class="aktiv">Überblick</button>
+      <button role="tab" data-tab="einheiten" hidden>Einheiten</button>
+      <button role="tab" data-tab="jahre">Jahre</button>
+      <button role="tab" data-tab="szenarien">Szenarien</button>
+      <button role="tab" data-tab="stress">Stresstest</button>
+      <button role="tab" data-tab="steuer">Steuer</button>
+      <button role="tab" data-tab="dd" title="Due Diligence" data-profi>Prüfliste</button>
+      <button role="tab" data-tab="renovierung" title="Renovierungsaufstellung" data-profi>Renovierung</button>
+      <button role="tab" data-tab="vergleich" title="Alle Objekte vergleichen">Vergleich</button>
+    </div>
+    <div id="tab-ueberblick" class="tab aktiv"></div>
+    <div id="tab-einheiten" class="tab"></div>
+    <div id="tab-jahre" class="tab"></div>
+    <div id="tab-szenarien" class="tab"></div>
+    <div id="tab-stress" class="tab"></div>
+    <div id="tab-steuer" class="tab"></div>
+    <div id="tab-dd" class="tab"></div>
+    <div id="tab-renovierung" class="tab"></div>
+    <div id="tab-vergleich" class="tab"></div>
+  </section>
+</main>
+
+<dialog id="assistent" class="assistent">
+  <div id="assistentInhalt" class="dialog"></div>
+</dialog>
+
+<dialog id="profilDialog">
+  <form method="dialog" class="dialog">
+    <h2>Profil</h2>
+    <p id="profilWer" class="leise"></p>
+    <h3>Steuer</h3>
+    <p class="leise">Gilt für alle Objekte. Bestimmt die Steuerersparnis und die Steuer auf einen Verkaufsgewinn.</p>
+    <div id="profilSteuer" class="felder profil-felder"></div>
+    <div data-profi class="profil-block">
+      <h3>Käufer</h3>
+      <p class="leise">Wer kauft: du selbst, eine GbR (z. B. mit deinem Bruder) oder eine Firma. Steht im Exposé. <button type="button" class="sprung" id="profilZuKaeufer">Für das offene Objekt wählen</button></p>
+      <div id="profilKaeufer" class="kaeufer-liste"></div>
+    </div>
+    <div id="profilClaudeKasten">
+      <h3>Mein Claude</h3>
+      <div id="profilClaude" class="claude-box"></div>
+    </div>
+    <div class="knoepfe">
+      <button type="button" value="zu">Schließen</button>
+      <button id="profilSpeichern" class="primaer" value="los">Speichern</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="konfliktDialog" class="konflikt" aria-labelledby="konfliktTitel">
+  <div class="dialog">
+    <h2 id="konfliktTitel">Inzwischen woanders geändert</h2>
+    <p id="konfliktText"></p>
+    <p id="konfliktWahl" class="leise klein"></p>
+    <div class="knoepfe">
+      <button type="button" data-w="kopie">Beide behalten</button>
+      <button type="button" data-w="meins">Meine Version behalten</button>
+      <button type="button" data-w="laden" class="primaer">Neu laden</button>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="exposeDialog" aria-labelledby="exposeTitel">
+  <div id="exposeInhalt" class="dialog"></div>
+</dialog>
+
+<dialog id="grossDialog" class="gross-dlg" aria-label="Diagramm groß">
+  <div class="gross-kopf"><h2></h2><button class="gross-zu icon" aria-label="Schließen">×</button></div>
+  <div class="gross-chart"></div>
+</dialog>
+
+<button id="chatKnopf" class="chat-knopf" type="button" hidden title="Chat mit Claude" aria-label="Chat mit Claude">
+  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9.5h8M8 12.5h5" class="strich"/></svg>
+</button>
+<section id="chatFenster" class="chat-fenster" hidden aria-label="Chat mit Claude">
+  <header class="chat-kopf">
+    <div><b>Claude</b><span>kennt deine Objekte und den Rechner</span></div>
+    <button id="chatNeu" type="button" class="klein" title="Neuen Chat anfangen">Neu</button>
+    <button id="chatZu" type="button" class="klein weg" aria-label="Chat schließen">×</button>
+  </header>
+  <div id="chatVerlauf" class="chat-verlauf" aria-live="polite"></div>
+  <div id="chatAnhaenge" class="chat-anhaenge"></div>
+  <form id="chatForm" class="chat-eingabe">
+    <label class="chat-datei" title="Dateien anhängen (PDF, Fotos, Excel, Word, ZIP)">
+      <input type="file" id="chatDatei" multiple hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16.5 7.5 9 15a2 2 0 0 1-2.8-2.8l8-8a3.5 3.5 0 0 1 5 5l-8.5 8.5a5 5 0 0 1-7-7L11 3.5"/></svg>
+    </label>
+    <textarea id="chatText" rows="1" placeholder="Frag was oder häng Exposé, PDFs, Links an …" aria-label="Nachricht an Claude"></textarea>
+    <button id="chatSenden" class="primaer">Senden</button>
+  </form>
+  <div class="chat-ziehen-hinweis">Dateien hier ablegen</div>
+</section>
+
+<input type="file" id="dateiOeffnen" accept=".immokalk,.json,application/json" hidden>
+<div id="toast" class="toast" role="status"></div>
+<div id="begriffPop" class="begriff-pop" role="dialog" aria-labelledby="begriffTitel" hidden><b id="begriffTitel"></b><p></p></div>
+<script src="rechner.js?v=__V__"></script>
+<script src="expose.js?v=__V__"></script>
+<script src="ui.js?v=__V__"></script>
+</body>
+</html>

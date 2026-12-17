@@ -1,0 +1,81 @@
+# Immokalk (Immo-Rechner) mit eigenem Claude-Runner und PDF-Dienst: alles in einem Stack, für einen neuen Server.
+# Aufruf im entpackten Paketordner: cp .env.beispiel .env, Adresse eintragen, docker compose up -d --build   (Anleitung: README.md)
+#
+#   Browser ─HTTPS─> Proxy/Tunnel ─> immo :8090 ──/run, /sitzung/*──> claude :8080 (Claude Code headless)
+#                                      │  ▲ MCP /api/mcp/<token> ◄───────────── Claude im Runner (Chat)
+#                                      │  └── Volume "work" unter /work in immo UND claude (gleiche Pfade!)
+#                                      └──/forms/chromium/convert/html──> gotenberg :3000 (Exposé als PDF)
+#                                      └──/intern/pruefen──> zugang :8081 (Anmeldung, NICHT im Paket, siehe README)
+name: immokalk
+services:
+  immo:
+    build: ./immokalk
+    image: immokalk/app:latest
+    restart: unless-stopped
+    depends_on:
+      - claude
+      - gotenberg
+    mem_limit: 512m
+    cpus: 1
+    ports:
+      - "127.0.0.1:8090:8090"          # nur lokal, davor gehört HTTPS mit Anmeldung (README, „Anmeldung“)
+    environment:
+      OEFFENTLICHE_URL: ${OEFFENTLICHE_URL:?OEFFENTLICHE_URL in .env setzen (https://…, ohne / am Ende)}
+      CLAUDE_URL: http://claude:8080
+      INTERN_URL: http://immo:8090     # so erreicht Claude im Runner den MCP der App (Chat)
+      GOTENBERG_URL: http://gotenberg:3000
+      EXPOSE_DIR: /work/immo           # Exposés und Chat-Anhänge, muss im Runner unter demselben Pfad liegen
+      EXPOSE_DIR_CLAUDE: /work/immo
+      # Anmeldung: die App fragt ZUGANG_URL/intern/pruefen?dienst=DIENST mit dem Cloudflare-Access-JWT.
+      # Gibt es den Dienst nicht, bekommt jeder 401. Varianten und Notbetrieb: README, „Anmeldung“.
+      ZUGANG_URL: ${ZUGANG_URL:-http://zugang:8081}
+      DIENST: immokalk
+      DEV_NUTZER: ${DEV_NUTZER:-}      # NUR Notbetrieb hinter eigener Anmeldung: jeder Aufruf gilt als dieser Nutzer (Admin)
+      TZ: Europe/Berlin
+    volumes:
+      - daten:/data                    # Objekte, Profile, Papierkorb, Chats, Freigaben, MCP-Prüfsummen
+      - work:/work
+    networks:
+      - intern
+
+  claude:
+    build: ./runner
+    image: immokalk/claude-runner:latest
+    restart: unless-stopped
+    mem_limit: 3g                      # ein Claude-Prozess braucht bis ~1 GB
+    cpus: 2
+    environment:
+      MAX_PARALLEL: "2"
+      KONTEN: /data/claude             # nur ein privates Konto; weitere mit ";" anhängen, Reihenfolge = Vorrang
+      TZ: Europe/Berlin
+    volumes:
+      - claude-config:/data/claude     # Claude-Anmeldung und Sitzungen (einmalig /login, siehe README)
+      - work:/work
+    networks:
+      - intern
+
+  gotenberg:
+    image: gotenberg/gotenberg:8.38.1  # gepinnt wie auf dem alten Server, Update bewusst
+    restart: unless-stopped
+    mem_limit: 1g
+    cpus: 2
+    command:
+      - gotenberg
+      - --api-timeout=90s
+      - --chromium-auto-start=false    # Chromium erst bei Bedarf starten, spart im Leerlauf Speicher
+      - --libreoffice-auto-start=false
+      - --log-level=warn
+    networks:
+      - intern
+
+volumes:
+  daten:
+    name: immokalk-daten
+  work:
+    name: immokalk-work
+  claude-config:
+    name: immokalk-claude-config
+
+networks:
+  intern:
+    name: immokalk-intern
